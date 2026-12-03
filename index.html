@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Dashboard de hedge Cambial</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <script src="https://cdn.jsdelivr.nt/npm/chart.js"></script>
+    <script src="script.js" defer></script>
+</head>
+
+<body>
+
+    <main class="container">
+        <header class="cabecalho">
+            <div>
+                <span class="etiqueta">MERCADO DE CAPITAIS</span>
+                <h1>Hedge Cambial</h1>
+                <p>Simulador de proteção para obrigações em dolár</p>
+            </div>
+
+            <span class="selo">● Simulação Educacional</span>
+        </header>
+
+        <section class="painel">
+            <div class="titulo-secao">
+                <div>
+                    <h2>Configuração da simulação</h2>
+                    <p>Selecione um cenário ou altere os valores manualmente.</p>
+                </div>
+            </div>
+
+            <div class="formulario">
+                <label>
+                    Cenário da planilha
+                    <select id="cenario"></select>
+                </label>
+
+                <label>
+                    Dívida em dólar (US$)
+                    <input type="number" id="divida" min="0.01" step="0.01">
+                </label>
+
+                <label>
+                    Câmbio inicial (R$/US$)
+                    <input type="number" id="cambioinicial" min="0.01" step="0.01">
+                </label>
+
+                <label>
+                    Preço inicial do futuro (R$/US$)
+                    <input type="number" id="futuroinicial" min="0.01" step="0.01">
+                </label>
+
+                <label>
+                    Câmbio no vencimento (R$/US$)
+                    <input id="cambioFinal" type="number" min="0.01" step="0.01">
+                </label>
+
+                <label>
+                    Dívida protegida (%)
+                    <input id="protecao" type="number" min="0" max="100" step="1">
+                </label>
+            </div>
+
+            <p class="observacao">
+                Para simplificar, o preço do contrato futuro no vencimento é considerado
+                igual ao câmbio informado para o pagamento da dívida.
+            </p>
+
+        </section>
+
+        <section class="cartoes">
+            <article class="cartao">
+                <span>EXPOSIÇÃO EM DÓLAR</span>
+                <strong id="exposicao">-</strong>
+                <small>valor da obrigação</small>
+            </article>
+
+            <article class="cartao">
+                <span>CUSTO SEM HEDGE</span>
+                <strong id="exposicao">-</strong>
+                <small>Pagamento da dívida em reais</small>
+            </article>
+
+            <article class="cartao">
+                <span>RESULTADO DO FUTURO</span>
+                <strong id="exposicao">-</strong>
+                <small>Ganho ou perda da proteção</small>
+            </article>
+
+            <article class="cartao">
+                <span>CUSTO COM HEDGE</span>
+                <strong id="exposicao">-</strong>
+                <small>Custo líquido estimado</small>
+            </article>
+
+        </section>
+
+        <section>
+            <section class="painel">
+                <div class="titulo-secao">
+                    <div>
+                        <h2>Comparação entre cenários</h2>
+                        <p>
+                            Os cálculos usam parâmetros atuais e os cambios da planilha
+                        </p>
+                    </div>
+                </div>
+
+                <div class="grafico">
+                    <canvas id="grafico"></canvas>
+                </div>
+
+                <div class="tabela-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Cenário</th>
+                                <th>Câmbio</th>
+                                <th>Sem Hedge</th>
+                                <th>Resultado Futuro</th>
+                                <th>Com Hedge</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabelaCenarios"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="painel">
+                <h2>Fonte de Dados</h2>
+
+                <p>
+                    Baixe o modelo, edite-o em uma planilha e carregue o arquivo csv.
+                </p>
+
+                <div class="acoes">
+                    <button id="baixarModelo" type="button">
+                        Baixar Planilha Modelo
+                    </button>
+
+                    <label class="botao-secundario">
+                        Importar arquivo CSV
+                        <input type="file" id="arquivoCSV" accept=".csv.text/csv" hidden>
+                    </label>
+                </div>
+
+                <div class="google">
+                    <label for="urlCSV">Ou informe o link CSV publicado do Google Sheets</label>
+
+                    <div class="linha-url">
+                        <input type="url" id="urlCSV"
+                            placeholder="https://docs.google.com/spreadsheets/.../pub?output=csv">
+                        <button id="carregarURL" type="button">Carregar</button>
+                    </div>
+                </div>
+
+                <p id="status" class="status" role="status" aria-live="polite">
+                    Usando cenários de exemplo
+                </p>
+            </section>
+
+            <section class="painel aviso">
+                <h2>Como interpretar</h2>
+
+                <p id="interpretacao"></p>
+
+                <p>
+                    <strong>Limitações:</strong> os valores são hipotéticos. A simulação
+                    desconsidera custos, tributos, margem de garantia, fluxo dos ajustes
+                    diários, tamanho dos contratos e diferenças entre o preço futuro e o
+                    câmbio de liquidação. Não é recomendação de investimento.
+                </p>
+            </section>
+
+        </section>
+    </main>
+
+</body>
+
+</html>
