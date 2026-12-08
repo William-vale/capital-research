@@ -1,152 +1,35 @@
 <!doctype html>
 <html lang="pt-BR">
-
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="theme-color" content="#090b10">
-    <title>Hedge Lab — Overview</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap"
-        rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-    <script src="script.js" defer></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090b10"><title>Hedge Lab — Overview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script><script src="script.js" defer></script>
 </head>
-
 <body>
-    <aside class="sidebar"><a class="brand" href="#overview"><i>H</i> HEDGE<span>.LAB</span></a><small
-            class="nav-caption">WORKSPACE</small>
-        <nav><a class="active" href="#overview">◫　Visão geral</a><a href="#market">⌁　Mercado cambial</a><a
-                href="#positions">◈　Posições de hedge</a><a href="#simulator">⊞　Simulador</a><a href="#data">⇧　Fonte de
-                dados</a></nav>
-        <div class="side-foot"><span class="live"></span> Ambiente de simulação
-            <hr><b>HL　 Hedge Lab</b><small>Conta demonstrativa</small>
-        </div>
-    </aside>
-    <main>
-        <header class="topbar"><b class="mobile-brand">◈ HEDGE.LAB</b><span>Workspace　/　<b>Visão geral</b></span><span
-                class="live"></span><small>Dados de demonstração</small><button id="resetar"
-                title="Restaurar valores">↺</button></header>
-        <section id="overview" class="intro">
-            <div><small class="eyebrow">MERCADO DE CAPITAIS　/　PAINEL DE CONTROLE</small>
-                <h1>Hedging Overview</h1>
-                <p>Monitoramento de exposição cambial e estratégia de proteção.</p>
-            </div><label class="active-tag">● SIMULAÇÃO ATIVA</label>
-        </section>
-        <section class="metrics">
-            <article class="metric"><small>EXPOSIÇÃO TOTAL</small><strong id="kpiExposicao">US$ 0,00</strong>
-                <p>Valor da obrigação em moeda estrangeira</p>
-                <footer>USD / BRL <span>Principal exposto</span></footer>
-            </article>
-            <article class="metric"><small>PERCENTUAL PROTEGIDO</small>
-                <div class="ring-row">
-                    <div class="ring" id="protectionRing"><b id="kpiProtecao">0%</b></div><span><b
-                            id="valorProtegido">US$ 0,00</b><small>Volume coberto pelo hedge</small></span>
-                </div>
-                <footer>Proteção contratada <span id="valorDescoberto">US$ 0,00 sem cobertura</span></footer>
-            </article>
-            <article class="metric"><small>RESULTADO DO FUTURO</small><strong id="kpiResultado">R$ 0,00</strong>
-                <p>Ganho ou perda estimada da proteção</p>
-                <footer id="resultadoStatus">Marcação no vencimento</footer>
-            </article>
-            <article class="metric"><small>CUSTO COM HEDGE</small><strong id="kpiCusto">R$ 0,00</strong>
-                <p>Custo líquido estimado da obrigação</p>
-                <footer id="economiaLabel">Economia estimada <span id="kpiEconomia">R$ 0,00</span></footer>
-            </article>
-        </section>
-        <section id="market" class="panel">
-            <header>
-                <div><small class="eyebrow">ANÁLISE DE MERCADO</small>
-                    <h2>Exchange Rate Trends</h2>
-                    <p>Comparação do custo da dívida em diferentes cenários cambiais.</p>
-                </div><label class="pill">USD / BRL</label>
-            </header>
-            <div class="summary"><span>CÂMBIO INICIAL<b id="chartSpot">R$ 0,00</b></span><span>PREÇO DO FUTURO<b
-                        id="chartFuture">R$ 0,00</b></span><span>CÂMBIO NO VENCIMENTO<b id="chartFinal">R$
-                        0,00</b></span></div>
-            <div class="chart"><canvas id="grafico"></canvas></div>
-            <div class="legend">🟠 Custo sem hedge　　◯ Custo com hedge</div>
-        </section>
-        <section id="positions" class="panel">
-            <header>
-                <div><small class="eyebrow">CARTEIRA</small>
-                    <h2>Hedge Positions</h2>
-                    <p>Resumo da obrigação e da parcela protegida.</p>
-                </div><label class="pill">01 POSIÇÃO</label>
-            </header>
-            <div class="table-scroll">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>PAR</th>
-                            <th>EXPOSIÇÃO</th>
-                            <th>HEDGE %</th>
-                            <th>VALOR PROTEGIDO</th>
-                            <th>CÂMBIO BASE</th>
-                            <th>VENCIMENTO</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tabelaPosicoes"></tbody>
-                </table>
-            </div>
-        </section>
-        <section id="simulator" class="panel">
-            <header>
-                <div><small class="eyebrow">CONFIGURAÇÃO</small>
-                    <h2>Simulador de Hedge</h2>
-                    <p>Altere os parâmetros para recalcular a estratégia em tempo real.</p>
-                </div><label class="pill">INPUTS MANUAIS</label>
-            </header>
-            <div class="form-grid"><label>Cenário da planilha<select id="cenario"></select></label><label>Dívida em
-                    dólar (US$)<input id="divida" type="number" min=".01" step=".01"></label><label>Câmbio inicial
-                    (R$/US$)<input id="cambioinicial" type="number" min=".01" step=".0001"></label><label>Preço inicial
-                    do futuro (R$/US$)<input id="futuroinicial" type="number" min=".01"
-                        step=".0001"></label><label>Câmbio no vencimento (R$/US$)<input id="cambioFinal" type="number"
-                        min=".01" step=".0001"></label><label>Dívida protegida (%)<input id="protecao" type="number"
-                        min="0" max="100" step="1"></label></div>
-            <div class="form-actions">
-                <p>O modelo considera o preço do contrato futuro no vencimento igual ao câmbio final informado. Custos
-                    operacionais não estão incluídos.</p><button id="recalcular">Atualizar simulação ↗</button>
-            </div>
-            <div class="table-scroll">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>CENÁRIO</th>
-                            <th>CÂMBIO</th>
-                            <th>SEM HEDGE</th>
-                            <th>RESULTADO FUTURO</th>
-                            <th>COM HEDGE</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tabelaCenarios"></tbody>
-                </table>
-            </div>
-        </section>
-        <section id="data" class="panel">
-            <header>
-                <div><small class="eyebrow">INTEGRAÇÃO</small>
-                    <h2>Fonte de dados</h2>
-                    <p>Importe cenários próprios por CSV ou Google Sheets publicado.</p>
-                </div>
-            </header>
-            <div class="data-actions"><button id="baixarModelo" class="secondary">↓ Baixar planilha
-                    modelo</button><label class="secondary">↑ Importar arquivo CSV<input id="arquivoCSV" type="file"
-                        accept=".csv,text/csv" hidden></label></div>
-            <label class="url-label">Link CSV publicado do Google Sheets</label>
-            <div class="url-row"><input id="urlCSV" type="url"
-                    placeholder="https://docs.google.com/spreadsheets/.../pub?output=csv"><button
-                    id="carregarURL">Carregar dados</button></div>
-            <p id="status" role="status">Usando cenários de exemplo.</p>
-        </section>
-        <footer>HEDGE.LAB · SIMULADOR EDUCACIONAL <span>Modelo simplificado para fins acadêmicos. Não constitui
-                recomendação de investimento.</span></footer>
-    </main>
-    <nav class="mobile-nav"><a href="#overview">◫<small>Resumo</small></a><a
-            href="#market">⌁<small>Mercado</small></a><a href="#positions">◈<small>Hedge</small></a><a
-            href="#simulator">⊞<small>Simular</small></a><a href="#data">⇧<small>Dados</small></a></nav>
-</body>
-
-</html>
+<aside class="sidebar"><a class="brand" href="#overview"><i>H</i> HEDGE<span>.LAB</span></a><small class="nav-caption">WORKSPACE</small>
+<nav><a class="active" href="#overview">◫　Visão geral</a><a href="#market">⌁　Mercado cambial</a><a href="#positions">◈　Posições de hedge</a><a href="#simulator">⊞　Simulador</a><a href="#data">⇧　Fonte de dados</a></nav>
+<div class="side-foot"><span class="live"></span> Ambiente de simulação<hr><b>HL　 Hedge Lab</b><small>Conta demonstrativa</small></div></aside>
+<main>
+<header class="topbar"><b class="mobile-brand">◈ HEDGE.LAB</b><span>Workspace　/　<b>Visão geral</b></span><span class="live"></span><small>Dados de demonstração</small><button id="resetar" title="Restaurar valores">↺</button></header>
+<section id="overview" class="intro"><div><small class="eyebrow">MERCADO DE CAPITAIS　/　PAINEL DE CONTROLE</small><h1>Hedging Overview</h1><p>Monitoramento de exposição cambial e estratégia de proteção.</p></div><label class="active-tag">● SIMULAÇÃO ATIVA</label></section>
+<section class="metrics">
+<article class="metric"><small>EXPOSIÇÃO TOTAL</small><strong id="kpiExposicao">US$ 0,00</strong><p>Valor da obrigação em moeda estrangeira</p><footer>USD / BRL <span>Principal exposto</span></footer></article>
+<article class="metric"><small>PERCENTUAL PROTEGIDO</small><div class="ring-row"><div class="ring" id="protectionRing"><b id="kpiProtecao">0%</b></div><span><b id="valorProtegido">US$ 0,00</b><small>Volume coberto pelo hedge</small></span></div><footer>Proteção contratada <span id="valorDescoberto">US$ 0,00 sem cobertura</span></footer></article>
+<article class="metric"><small>RESULTADO DO FUTURO</small><strong id="kpiResultado">R$ 0,00</strong><p>Ganho ou perda estimada da proteção</p><footer id="resultadoStatus">Marcação no vencimento</footer></article>
+<article class="metric"><small>CUSTO COM HEDGE</small><strong id="kpiCusto">R$ 0,00</strong><p>Custo líquido estimado da obrigação</p><footer id="economiaLabel">Economia estimada <span id="kpiEconomia">R$ 0,00</span></footer></article>
+</section>
+<section id="market" class="panel"><header><div><small class="eyebrow">ANÁLISE DE MERCADO</small><h2>Exchange Rate Trends</h2><p>Comparação do custo da dívida em diferentes cenários cambiais.</p></div><label class="pill">USD / BRL</label></header>
+<div class="summary"><span>CÂMBIO INICIAL<b id="chartSpot">R$ 0,00</b></span><span>PREÇO DO FUTURO<b id="chartFuture">R$ 0,00</b></span><span>CÂMBIO NO VENCIMENTO<b id="chartFinal">R$ 0,00</b></span></div><div class="chart"><canvas id="grafico"></canvas></div><div class="legend">🟠 Custo sem hedge　　◯ Custo com hedge</div></section>
+<section id="positions" class="panel"><header><div><small class="eyebrow">CARTEIRA</small><h2>Hedge Positions</h2><p>Resumo da obrigação e da parcela protegida.</p></div><label class="pill">01 POSIÇÃO</label></header><div class="table-scroll"><table><thead><tr><th>PAR</th><th>EXPOSIÇÃO</th><th>HEDGE %</th><th>VALOR PROTEGIDO</th><th>CÂMBIO BASE</th><th>VENCIMENTO</th></tr></thead><tbody id="tabelaPosicoes"></tbody></table></div></section>
+<section id="simulator" class="panel"><header><div><small class="eyebrow">CONFIGURAÇÃO</small><h2>Simulador de Hedge</h2><p>Altere os parâmetros para recalcular a estratégia em tempo real.</p></div><label class="pill">INPUTS MANUAIS</label></header>
+<div class="form-grid"><label>Cenário da planilha<select id="cenario"></select></label><label>Dívida em dólar (US$)<input id="divida" type="number" min=".01" step=".01"></label><label>Câmbio inicial (R$/US$)<input id="cambioinicial" type="number" min=".01" step=".0001"></label><label>Preço inicial do futuro (R$/US$)<input id="futuroinicial" type="number" min=".01" step=".0001"></label><label>Câmbio no vencimento (R$/US$)<input id="cambioFinal" type="number" min=".01" step=".0001"></label><label>Dívida protegida (%)<input id="protecao" type="number" min="0" max="100" step="1"></label></div>
+<div class="form-actions"><p>O modelo considera o preço do contrato futuro no vencimento igual ao câmbio final informado. Custos operacionais não estão incluídos.</p><button id="recalcular">Atualizar simulação ↗</button></div>
+<div class="table-scroll"><table><thead><tr><th>CENÁRIO</th><th>CÂMBIO</th><th>SEM HEDGE</th><th>RESULTADO FUTURO</th><th>COM HEDGE</th></tr></thead><tbody id="tabelaCenarios"></tbody></table></div></section>
+<section id="data" class="panel"><header><div><small class="eyebrow">INTEGRAÇÃO</small><h2>Fonte de dados</h2><p>Importe cenários próprios por CSV ou Google Sheets publicado.</p></div></header>
+<div class="data-actions"><button id="baixarModelo" class="secondary">↓ Baixar planilha modelo</button><label class="secondary">↑ Importar arquivo CSV<input id="arquivoCSV" type="file" accept=".csv,text/csv" hidden></label></div>
+<label class="url-label">Link CSV publicado do Google Sheets</label><div class="url-row"><input id="urlCSV" type="url" placeholder="https://docs.google.com/spreadsheets/.../pub?output=csv"><button id="carregarURL">Carregar dados</button></div><p id="status" role="status">Usando cenários de exemplo.</p></section>
+<footer>HEDGE.LAB · SIMULADOR EDUCACIONAL <span>Modelo simplificado para fins acadêmicos. Não constitui recomendação de investimento.</span></footer>
+</main>
+<nav class="mobile-nav"><a href="#overview">◫<small>Resumo</small></a><a href="#market">⌁<small>Mercado</small></a><a href="#positions">◈<small>Hedge</small></a><a href="#simulator">⊞<small>Simular</small></a><a href="#data">⇧<small>Dados</small></a></nav>
+</body></html>
