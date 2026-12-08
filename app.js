@@ -1,1206 +1,486 @@
-
 (() => {
     'use strict';
 
-    const $ = id => document.getElementById(id);
-    const STORE = 'capitalResearchRSL_v1';
-
-    let records = [];
-    let duplicates = 0;
-    let currentPage = 1;
-    let pageSize = 8;
-    let activeRecord = null;
-    let annualChart = null;
-    let termsChart = null;
-
-    const stateLabel = {
-        pending: 'Pendente',
-        included: 'Incluído',
-        excluded: 'Excluído',
-        maybe: 'Dúvida'
+    const STORAGE_KEY = 'capitalResearchRSL_v2';
+    const $ = (id) => document.getElementById(id);
+    const state = {
+        records: [], duplicates: 0, importedTotal: 0,
+        execution: { searchDate: '', rawCount: '', filters: '', notes: '' },
+        charts: {}, page: 1, pageSize: 10, activeRecordId: null
     };
 
-    // Proteção de conteúdo HTML
-    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;'
-    }[c]));
+    const LABELS = {
+        pending: 'Pendente', included: 'Incluído',
+        excluded: 'Excluído', maybe: 'Dúvida / texto completo'
+    };
+    const norm = (value) => String(value ?? '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase().replace(/[^a-z0-9]/g, '');
+    const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[c]);
+    const setText = (id, value) => { const el = $(id); if (el) el.textContent = value; };
+    const value = (id) => $(id)?.value ?? '';
 
-    // Normalização de textos
-    const norm = s => String(s ?? '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, '');
-
-    const textVal = (obj, keys) => {
-        for (const k of keys) {
-            const key = Object.keys(obj).find(
-                x => norm(x) === norm(k)
-            );
-
-            if (key && obj[key]) {
-                return String(obj[key]).trim();
-            }
+    function getField(obj, aliases) {
+        const keys = Object.keys(obj || {});
+        for (const alias of aliases) {
+            const found = keys.find((key) => norm(key) === norm(alias));
+            if (found && String(obj[found] ?? '').trim()) return String(obj[found]).trim();
         }
-
         return '';
-    };
-
-    const parseAuthors = s => String(s || '')
-        .split(/;|\band\b/i)
-        .map(x => x.trim())
-        .filter(Boolean);
-
-    // =====================================================
-    // 1. LEITURA DE ARQUIVOS CSV
-    // =====================================================
-
-    function csvParse(text) {
-        let rows = [];
-        let row = [];
-        let cell = '';
-        let quoted = false;
-
-        for (let i = 0; i < text.length; i++) {
-            const c = text[i];
-            const n = text[i + 1];
-
-            if (c === '"' && quoted && n === '"') {
-                cell += '"';
-                i++;
-            } else if (c === '"') {
-                quoted = !quoted;
-            } else if (c === ',' && !quoted) {
-                row.push(cell);
-                cell = '';
-            } else if (
-                (c === '\n' || c === '\r') &&
-                !quoted
-            ) {
-                if (c === '\r' && n === '\n') i++;
-
-                row.push(cell);
-
-                if (row.some(v => v.trim())) {
-                    rows.push(row);
-                }
-
-                row = [];
-                cell = '';
-            } else {
-                cell += c;
-            }
-        }
-
-        row.push(cell);
-
-        if (row.some(v => v.trim())) {
-            rows.push(row);
-        }
-
-        if (!rows.length) return [];
-
-        const headers = rows.shift().map(x => x.trim());
-
-        return rows.map(r =>
-            Object.fromEntries(
-                headers.map((h, i) => [
-                    h,
-                    (r[i] || '').trim()
-                ])
-            )
-        );
     }
 
-    // =====================================================
-    // 2. LEITURA DE ARQUIVOS BIBTEX
-    // =====================================================
+    // CSV com detecção de separador e suporte a aspas, aspas escapadas e quebras de linha.
+    function detectDelimiter(text) {
+        const first = text.split(/\r?\n/, 1)[0] || '';
+        const candidates = [',', ';', '\t'];
+        return candidates.map((d) => ({ d, count: first.split(d).length }))
+            .sort((a, b) => b.count - a.count)[0].d;
+    }
 
-    function bibParse(src) {
-        const entries = [];
-
-        const re = /@([a-zA-Z]+)\s*\{\s*([^,]+)\s*,([\s\S]*?)\n?\s*\}/g;
-
-        let m;
-
-        while ((m = re.exec(src))) {
-            const fields = {
-                entrytype: m[1],
-                citekey: m[2].trim()
-            };
-
-            const body = m[3];
-
-            const fr = /([\w-]+)\s*=\s*(\{([\s\S]*?)\}|"([\s\S]*?)"|([^,\n]+))\s*,?/g;
-
-            let f;
-
-            while ((f = fr.exec(body))) {
-                fields[f[1]] = String(
-                    f[3] ?? f[4] ?? f[5] ?? ''
-                ).replace(/[{}]/g, '').trim();
-            }
-
-            entries.push(fields);
+    function parseCSV(text) {
+        const delimiter = detectDelimiter(text.replace(/^\uFEFF/, ''));
+        const rows = [];
+        let row = [], cell = '', quoted = false;
+        const input = text.replace(/^\uFEFF/, '');
+        for (let i = 0; i < input.length; i++) {
+            const c = input[i], next = input[i + 1];
+            if (c === '"' && quoted && next === '"') { cell += '"'; i++; }
+            else if (c === '"') quoted = !quoted;
+            else if (c === delimiter && !quoted) { row.push(cell); cell = ''; }
+            else if ((c === '\n' || c === '\r') && !quoted) {
+                if (c === '\r' && next === '\n') i++;
+                row.push(cell);
+                if (row.some((v) => v.trim())) rows.push(row);
+                row = []; cell = '';
+            } else cell += c;
         }
+        row.push(cell);
+        if (row.some((v) => v.trim())) rows.push(row);
+        if (rows.length < 2) return [];
+        const headers = rows.shift().map((h) => h.trim());
+        return rows.map((cells) => Object.fromEntries(headers.map((h, i) => [h, (cells[i] ?? '').trim()])));
+    }
 
+    // Leitor BibTeX com captura de campos entre chaves ou aspas.
+    function parseBibTeX(source) {
+        const entries = [];
+        const input = source.replace(/%[^\n]*/g, '');
+        const start = /@([a-zA-Z]+)\s*[{(]/g;
+        let match;
+        while ((match = start.exec(input))) {
+            const openIndex = start.lastIndex - 1;
+            const open = input[openIndex];
+            const close = open === '{' ? '}' : ')';
+            let depth = 1, quoted = false, escaped = false, end = openIndex + 1;
+            for (; end < input.length && depth > 0; end++) {
+                const ch = input[end];
+                if (ch === '"' && !escaped) quoted = !quoted;
+                if (!quoted) { if (ch === open) depth++; if (ch === close) depth--; }
+                escaped = ch === '\\' && !escaped;
+                if (ch !== '\\') escaped = false;
+            }
+            const body = input.slice(openIndex + 1, end - 1);
+            const comma = body.indexOf(',');
+            if (comma < 0) continue;
+            const citekey = body.slice(0, comma).trim();
+            const fieldsText = body.slice(comma + 1);
+            const obj = { entrytype: match[1], citekey };
+            const fieldRe = /([\w-]+)\s*=\s*/g;
+            let fm;
+            while ((fm = fieldRe.exec(fieldsText))) {
+                const fieldName = fm[1].toLowerCase();
+                let pos = fieldRe.lastIndex;
+                while (/\s/.test(fieldsText[pos] || '')) pos++;
+                let result = '';
+                const opener = fieldsText[pos];
+                if (opener === '{' || opener === '"') {
+                    const closer = opener === '{' ? '}' : '"';
+                    let d = opener === '{' ? 1 : 0, q = opener === '"', j = pos + 1;
+                    for (; j < fieldsText.length; j++) {
+                        const ch = fieldsText[j];
+                        if (opener === '{') { if (ch === '{') d++; if (ch === '}') d--; if (d === 0) break; }
+                        else if (ch === '"' && fieldsText[j - 1] !== '\\') break;
+                    }
+                    result = fieldsText.slice(pos + 1, j).replace(/[\r\n]+/g, ' ').trim();
+                    fieldRe.lastIndex = j + 1;
+                } else {
+                    const j = fieldsText.indexOf(',', pos);
+                    result = fieldsText.slice(pos, j < 0 ? fieldsText.length : j).trim();
+                    fieldRe.lastIndex = j < 0 ? fieldsText.length : j;
+                }
+                obj[fieldName] = result;
+            }
+            entries.push(obj);
+            start.lastIndex = end;
+        }
         return entries;
     }
 
-    // =====================================================
-    // 3. PADRONIZAÇÃO DOS REGISTROS
-    // =====================================================
-
-    function mapRecord(o, source = 'Scopus') {
-        const title = textVal(o, [
-            'Title',
-            'Document Title',
-            'Article Title',
-            'title'
-        ]);
-
-        const year = textVal(o, [
-            'Year',
-            'Publication Year',
-            'Cover Date',
-            'year'
-        ]);
-
-        const authors = textVal(o, [
-            'Authors',
-            'Author(s) ID',
-            'Author',
-            'author'
-        ]);
-
-        const journal = textVal(o, [
-            'Source title',
-            'Source Title',
-            'Publication Name',
-            'Journal',
-            'journal'
-        ]);
-
-        const doi = textVal(o, ['DOI', 'doi']);
-
-        const abstract = textVal(o, [
-            'Abstract',
-            'Description',
-            'abstract'
-        ]);
-
-        const keywords = textVal(o, [
-            'Author Keywords',
-            'Index Keywords',
-            'Keywords',
-            'keyword'
-        ]);
-
-        const link = textVal(o, [
-            'Link',
-            'URL',
-            'url'
-        ]);
-
-        const type = textVal(o, [
-            'Document Type',
-            'Type',
-            'entrytype'
-        ]);
-
+    function mapRecord(raw, sourceName) {
+        const authors = getField(raw, ['Authors', 'Author', 'author', 'creator']);
+        const affiliations = getField(raw, ['Authors with affiliations', 'Author Affiliations', 'Affiliations', 'Affiliation']);
+        const country = getField(raw, ['Country', 'Countries', 'Affiliation Country', 'Country of affiliation']);
+        const title = getField(raw, ['Title', 'Document Title', 'Article Title', 'title']);
+        const yearRaw = getField(raw, ['Year', 'Publication Year', 'Cover Date', 'PY', 'year']);
         return {
-            id: 'r' + Math.random().toString(36).slice(2, 10),
+            id: `rec_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
             title: title || '(Título não informado)',
-            year: (year.match(/\d{4}/) || [])[0] || '',
             authors,
-            journal,
-            doi,
-            abstract,
-            keywords,
-            link,
-            type,
-            source,
-            decision: 'pending',
-            reason: ''
+            year: (yearRaw.match(/\b(19|20)\d{2}\b/) || [''])[0],
+            journal: getField(raw, ['Source title', 'Source Title', 'Publication Name', 'Journal', 'journal']),
+            doi: getField(raw, ['DOI', 'doi']).replace(/^https?:\/\/(dx\.)?doi\.org\//i, ''),
+            abstract: getField(raw, ['Abstract', 'Description', 'abstract']),
+            keywords: getField(raw, ['Author Keywords', 'Index Keywords', 'Keywords', 'keyword']),
+            indexedKeywords: getField(raw, ['Index Keywords', 'Indexed Keywords']),
+            link: getField(raw, ['Link', 'URL', 'url']),
+            type: getField(raw, ['Document Type', 'Type', 'entrytype']),
+            affiliations, country,
+            source: sourceName,
+            decision: 'pending', reason: '',
+            fullTextStatus: 'not_checked', researchGaps: '',
+            importedAt: new Date().toISOString()
         };
     }
 
-    // =====================================================
-    // 4. IDENTIFICAÇÃO DE DUPLICATAS
-    // =====================================================
-
-    function duplicateKey(r) {
-        return r.doi
-            ? norm(r.doi)
-            : norm(r.title) + '_' + r.year;
+    function duplicateKey(record) {
+        if (record.doi) return `doi:${norm(record.doi)}`;
+        return `title:${norm(record.title)}:${record.year || 'sem-ano'}`;
     }
 
-    function addImported(items, source) {
-        const mapped = items
-            .map(x => mapRecord(x, source))
-            .filter(r =>
-                r.title !== '(Título não informado)' || r.doi
-            );
-
-        let seen = new Set(records.map(duplicateKey));
-
-        let added = 0;
-        let dups = 0;
-
-        for (const r of mapped) {
-            const k = duplicateKey(r);
-
-            if (seen.has(k)) {
-                dups++;
-                continue;
-            }
-
-            seen.add(k);
-            records.push(r);
-            added++;
-        }
-
-        duplicates += dups;
-
-        saveLocal();
-        render();
-
-        $('statusProtocolo').textContent =
-            `Importação concluída: ${added} novos registros e ${dups} duplicatas ignoradas.`;
+    function mergeRecord(existing, incoming) {
+        // Complementa metadados vazios sem sobrescrever decisões já registradas.
+        ['authors', 'journal', 'year', 'doi', 'abstract', 'keywords', 'indexedKeywords', 'link', 'type', 'affiliations', 'country']
+            .forEach((key) => { if (!existing[key] && incoming[key]) existing[key] = incoming[key]; });
     }
 
-    // =====================================================
-    // 5. IMPORTAÇÃO DOS ARQUIVOS
-    // =====================================================
+    function importRows(rows, sourceName) {
+        let added = 0, duplicateCount = 0;
+        const index = new Map(state.records.map((r, i) => [duplicateKey(r), i]));
+        rows.map((r) => mapRecord(r, sourceName)).filter((r) => r.title !== '(Título não informado)' || r.doi)
+            .forEach((record) => {
+                const key = duplicateKey(record);
+                if (index.has(key)) {
+                    duplicateCount++;
+                    mergeRecord(state.records[index.get(key)], record);
+                } else {
+                    index.set(key, state.records.length);
+                    state.records.push(record);
+                    added++;
+                }
+            });
+        state.importedTotal += rows.length;
+        state.duplicates += duplicateCount;
+        save(); render();
+        setText('statusProtocolo', `Importação: ${added} novos registros; ${duplicateCount} duplicatas identificadas nesta importação.`);
+    }
 
     async function importFiles(files) {
         for (const file of files) {
             try {
                 const raw = await file.text();
-
-                if (
-                    /\.bib(tex)?$/i.test(file.name) ||
-                    /^\s*@\w+\s*\{/m.test(raw)
-                ) {
-                    const rows = bibParse(raw);
-
-                    addImported(rows, 'Scopus / BibTeX');
-
-                } else {
-                    const rows = csvParse(
-                        raw.replace(/^\uFEFF/, '')
-                    );
-
-                    if (!rows.length) {
-                        throw Error('CSV vazio ou sem cabeçalho.');
-                    }
-
-                    addImported(rows, 'Scopus / CSV');
-                }
-
-            } catch (e) {
-                $('statusProtocolo').textContent =
-                    `Erro em ${file.name}: ${e.message}`;
+                const isBib = /\.(bib|bibtex)$/i.test(file.name) || /^\s*@\w+\s*[{(]/m.test(raw);
+                const rows = isBib ? parseBibTeX(raw) : parseCSV(raw);
+                if (!rows.length) throw new Error('Nenhum registro válido foi identificado. Confira o formato e os cabeçalhos.');
+                importRows(rows, isBib ? 'Scopus / BibTeX' : 'Scopus / CSV');
+            } catch (error) {
+                setText('statusProtocolo', `Falha ao importar ${file.name}: ${error.message}`);
             }
-        }
-    }
-
-    // =====================================================
-    // 6. ARMAZENAMENTO LOCAL
-    // =====================================================
-
-    function saveLocal() {
-        try {
-            localStorage.setItem(
-                STORE,
-                JSON.stringify({
-                    records,
-                    duplicates,
-                    protocol: getProtocol()
-                })
-            );
-
-        } catch (e) {
-            $('statusProtocolo').textContent =
-                'Não foi possível salvar no navegador. Exporte os dados para não perdê-los.';
         }
     }
 
     function getProtocol() {
-        return Object.fromEntries(
-            [
-                'pergunta',
-                'baseDados',
-                'periodo',
-                'expressao',
-                'inclusao',
-                'exclusao'
-            ].map(id => [
-                id,
-                $(id).value
-            ])
-        );
+        return Object.fromEntries(['pergunta', 'baseDados', 'periodo', 'expressao', 'inclusao', 'exclusao'].map((id) => [id, value(id)]));
     }
 
-    function loadLocal() {
+    function readExecutionForm() {
+        state.execution = {
+            searchDate: value('dataBusca'), rawCount: value('quantidadeBruta'),
+            filters: value('filtrosBusca'), notes: value('observacoesBusca')
+        };
+    }
+
+    function save() {
         try {
-            const data = JSON.parse(
-                localStorage.getItem(STORE) || '{}'
-            );
-
-            records = Array.isArray(data.records)
-                ? data.records
-                : [];
-
-            duplicates = Number(data.duplicates) || 0;
-
-            if (data.protocol) {
-                Object.entries(data.protocol).forEach(([k, v]) => {
-                    if ($(k)) {
-                        $(k).value = v;
-                    }
-                });
-            }
-
-        } catch {
-            records = [];
-            duplicates = 0;
+            readExecutionForm();
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                version: 2, records: state.records, duplicates: state.duplicates,
+                importedTotal: state.importedTotal, protocol: getProtocol(), execution: state.execution
+            }));
+        } catch (error) {
+            setText('statusProtocolo', 'Não foi possível salvar no navegador. Exporte um backup JSON.');
         }
     }
 
-    // =====================================================
-    // 7. INDICADORES BIBLIOMÉTRICOS
-    // =====================================================
+    function load() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+            // Migra a versão anterior sem descartar registros e decisões existentes.
+            const legacy = JSON.parse(localStorage.getItem('capitalResearchRSL_v1') || 'null');
+            const data = saved || legacy;
+            if (!data) return;
+            state.records = Array.isArray(data.records) ? data.records.map((r) => ({
+                fullTextStatus: 'not_checked', researchGaps: '', indexedKeywords: '', affiliations: '', country: '', ...r
+            })) : [];
+            state.duplicates = Number(data.duplicates) || 0;
+            state.importedTotal = Number(data.importedTotal) || state.records.length + state.duplicates;
+            state.execution = { ...state.execution, ...(data.execution || {}) };
+            Object.entries(data.protocol || {}).forEach(([id, v]) => { if ($(id)) $(id).value = v; });
+            Object.entries({
+                dataBusca: state.execution.searchDate, quantidadeBruta: state.execution.rawCount,
+                filtrosBusca: state.execution.filters, observacoesBusca: state.execution.notes
+            })
+                .forEach(([id, v]) => { if ($(id)) $(id).value = v ?? ''; });
+        } catch (error) { console.warn('Não foi possível recuperar os dados locais.', error); }
+    }
+
+    function countBy(getter, splitPattern = null) {
+        const counts = new Map();
+        state.records.forEach((record) => {
+            const raw = getter(record) || '';
+            const values = splitPattern ? raw.split(splitPattern) : [raw];
+            [...new Set(values.map((v) => v.trim()).filter(Boolean))].forEach((item) => {
+                counts.set(item, (counts.get(item) || 0) + 1);
+            });
+        });
+        return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    }
 
     function yearCounts() {
-        const counts = {};
+        return countBy((r) => r.year).filter(([year]) => /^\d{4}$/.test(year)).sort((a, b) => Number(a[0]) - Number(b[0]));
+    }
 
-        records.forEach(r => {
-            if (/^\d{4}$/.test(r.year)) {
-                counts[r.year] = (counts[r.year] || 0) + 1;
-            }
-        });
+    function authorCounts() {
+        return countBy((r) => r.authors, /;|\||\band\b/i).slice(0, 10);
+    }
 
-        return Object.entries(counts)
-            .sort((a, b) => a[0] - b[0]);
+    function journalCounts() { return countBy((r) => r.journal).slice(0, 10); }
+    function typeCounts() { return countBy((r) => r.type || 'Tipo não informado').slice(0, 8); }
+    function countryCounts() {
+        return countBy((r) => r.country, /;|\||\n/)
+            .filter(([name]) => name.length < 60).slice(0, 10);
     }
 
     function keywordCounts() {
-        const stop = new Set([
-            'the', 'and', 'for', 'with',
-            'from', 'this', 'that', 'study',
-            'analysis', 'evidence', 'market',
-            'markets', 'capital', 'using',
-            'based', 'uma', 'com', 'para',
-            'sobre', 'dos', 'das', 'theory',
-            'model'
-        ]);
-
-        const c = {};
-
-        records.forEach(r => {
-            String(r.keywords + ';' + r.title)
-                .split(/[;,|]/)
-                .forEach(t => {
-                    let s = t.trim().toLowerCase();
-
-                    if (
-                        s.length > 3 &&
-                        !stop.has(s) &&
-                        !/^[0-9]+$/.test(s)
-                    ) {
-                        c[s] = (c[s] || 0) + 1;
-                    }
-                });
+        const stop = new Set(['the', 'and', 'for', 'with', 'from', 'this', 'that', 'study', 'analysis', 'evidence', 'market', 'markets', 'capital', 'using', 'based', 'uma', 'com', 'para', 'sobre', 'dos', 'das', 'theory', 'model', 'research']);
+        const counts = new Map();
+        state.records.forEach((r) => {
+            const terms = `${r.keywords || ''};${r.indexedKeywords || ''}`.split(/[;,|]/);
+            terms.map((t) => t.trim().toLowerCase()).filter((t) => t.length > 3 && !stop.has(t) && !/^\d+$/.test(t))
+                .forEach((t) => counts.set(t, (counts.get(t) || 0) + 1));
         });
-
-        return Object.entries(c)
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 10);
+        return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
     }
 
-    // =====================================================
-    // 8. CONSTRUÇÃO DOS GRÁFICOS
-    // =====================================================
+    function drawChart(id, type, labels, values, options = {}) {
+        const canvas = $(id);
+        if (!canvas || !window.Chart) return;
+        state.charts[id]?.destroy();
+        const horizontal = options.horizontal === true;
+        state.charts[id] = new Chart(canvas, {
+            type,
+            data: {
+                labels, datasets: [{
+                    label: options.label || 'Registros', data: values,
+                    backgroundColor: options.colors || '#d98243', borderRadius: 4,
+                    borderWidth: 0, maxBarThickness: horizontal ? 17 : 34
+                }]
+            },
+            options: {
+                indexAxis: horizontal ? 'y' : 'x', responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false }, tooltip: { backgroundColor: '#17212d' } },
+                scales: type === 'doughnut' ? {} : {
+                    x: { beginAtZero: true, grid: { display: !horizontal, color: 'rgba(140,155,175,.1)' }, ticks: { color: '#8996a6', font: { size: 9 }, precision: 0 } },
+                    y: { beginAtZero: true, grid: { display: horizontal, color: 'rgba(140,155,175,.1)' }, ticks: { color: '#aab5c1', font: { size: 9 }, precision: 0 } }
+                }
+            }
+        });
+    }
 
     function drawCharts() {
-        if (!window.Chart) return;
-
-        const years = yearCounts();
-
-        annualChart?.destroy();
-
-        annualChart = new Chart(
-            $('graficoAnual'),
-            {
-                type: 'bar',
-
-                data: {
-                    labels: years.map(x => x[0]),
-
-                    datasets: [{
-                        label: 'Publicações',
-                        data: years.map(x => x[1]),
-                        backgroundColor: '#ff8c36',
-                        borderRadius: 4,
-                        maxBarThickness: 35
-                    }]
-                },
-
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-
-                    plugins: {
-                        legend: {
-                            display: false
-                        },
-
-                        tooltip: {
-                            backgroundColor: '#17212d'
-                        }
-                    },
-
-                    scales: {
-                        x: {
-                            grid: {
-                                display: false
-                            },
-
-                            ticks: {
-                                color: '#8996a6',
-                                font: {
-                                    size: 9
-                                }
-                            }
-                        },
-
-                        y: {
-                            beginAtZero: true,
-
-                            ticks: {
-                                precision: 0,
-                                color: '#8996a6',
-                                font: {
-                                    size: 9
-                                }
-                            },
-
-                            grid: {
-                                color: 'rgba(140,155,175,.12)'
-                            }
-                        }
-                    }
-                }
-            }
-        );
-
-        const terms = keywordCounts();
-
-        termsChart?.destroy();
-
-        termsChart = new Chart(
-            $('graficoTermos'),
-            {
-                type: 'bar',
-
-                data: {
-                    labels: terms.map(x => x[0]),
-
-                    datasets: [{
-                        data: terms.map(x => x[1]),
-                        backgroundColor: '#bd7138',
-                        borderRadius: 3,
-                        maxBarThickness: 14
-                    }]
-                },
-
-                options: {
-                    indexAxis: 'y',
-                    responsive: true,
-                    maintainAspectRatio: false,
-
-                    plugins: {
-                        legend: {
-                            display: false
-                        }
-                    },
-
-                    scales: {
-                        x: {
-                            beginAtZero: true,
-
-                            ticks: {
-                                precision: 0,
-                                color: '#8996a6',
-                                font: {
-                                    size: 8
-                                }
-                            },
-
-                            grid: {
-                                color: 'rgba(140,155,175,.1)'
-                            }
-                        },
-
-                        y: {
-                            ticks: {
-                                color: '#aab5c1',
-                                font: {
-                                    size: 9
-                                }
-                            },
-
-                            grid: {
-                                display: false
-                            }
-                        }
-                    }
-                }
-            }
-        );
-
-        $('termosVazios').style.display =
-            terms.length ? 'none' : 'block';
-
-        $('periodoAnalise').textContent =
-            years.length
-                ? `${years[0][0]}–${years[years.length - 1][0]}`
-                : 'Aguardando importação';
+        const years = yearCounts(), terms = keywordCounts(), journals = journalCounts(), authors = authorCounts(), types = typeCounts(), countries = countryCounts();
+        drawChart('graficoAnual', 'bar', years.map((x) => x[0]), years.map((x) => x[1]), { label: 'Publicações' });
+        drawChart('graficoTermos', 'bar', terms.map((x) => x[0]), terms.map((x) => x[1]), { horizontal: true });
+        drawChart('graficoPeriodicos', 'bar', journals.map((x) => x[0]), journals.map((x) => x[1]), { horizontal: true });
+        drawChart('graficoAutores', 'bar', authors.map((x) => x[0]), authors.map((x) => x[1]), { horizontal: true });
+        drawChart('graficoTipos', 'doughnut', types.map((x) => x[0]), types.map((x) => x[1]));
+        drawChart('graficoPaises', 'bar', countries.map((x) => x[0]), countries.map((x) => x[1]), { horizontal: true });
+        if ($('termosVazios')) $('termosVazios').style.display = terms.length ? 'none' : 'block';
+        if ($('paisesVazios')) $('paisesVazios').style.display = countries.length ? 'none' : 'block';
+        setText('periodoAnalise', years.length ? `${years[0][0]}–${years[years.length - 1][0]}` : 'Aguardando importação');
     }
-
-    // =====================================================
-    // 9. ATUALIZAÇÃO DOS INDICADORES
-    // =====================================================
-
-    function render() {
-        const unique = records.length;
-
-        const inc = records.filter(
-            r => r.decision === 'included'
-        ).length;
-
-        const exc = records.filter(
-            r => r.decision === 'excluded'
-        ).length;
-
-        const pend = records.filter(
-            r =>
-                r.decision === 'pending' ||
-                r.decision === 'maybe'
-        ).length;
-
-        $('totalPub').textContent = unique + duplicates;
-
-        $('totalUnicos').textContent = unique;
-
-        $('duplicados').textContent =
-            `${duplicates} duplicatas ignoradas`;
-
-        $('totalIncluidos').textContent = inc;
-
-        $('taxaInclusao').textContent =
-            `${unique ? Math.round(inc / unique * 100) : 0}% dos registros únicos`;
-
-        $('totalPendentes').textContent = pend;
-
-        $('fIdentificados').textContent = unique + duplicates;
-        $('fUnicos').textContent = unique;
-        $('fIncluidos').textContent = inc;
-        $('fExcluidos').textContent = exc;
-
-        [
-            ['fUnicos', unique],
-            ['fIncluidos', inc],
-            ['fExcluidos', exc]
-        ].forEach(([id, n]) => {
-            const bar = $(id).parentElement.querySelector('i');
-
-            bar.style.width =
-                (unique ? Math.min(100, n / unique * 100) : 0) + '%';
-        });
-
-        updateYearFilter();
-        renderTable();
-        drawCharts();
-        renderOpportunities();
-    }
-
-    // =====================================================
-    // 10. FILTRO DE ANO
-    // =====================================================
 
     function updateYearFilter() {
-        const sel = $('filtroAno');
-        const old = sel.value;
-
-        const ys = [
-            ...new Set(
-                records.map(r => r.year).filter(Boolean)
-            )
-        ].sort().reverse();
-
-        sel.innerHTML =
-            '<option value="all">Todos os anos</option>' +
-            ys.map(y =>
-                `<option value="${esc(y)}">${esc(y)}</option>`
-            ).join('');
-
-        if (ys.includes(old)) {
-            sel.value = old;
-        }
+        const select = $('filtroAno'); if (!select) return;
+        const old = select.value;
+        const years = [...new Set(state.records.map((r) => r.year).filter(Boolean))].sort().reverse();
+        select.innerHTML = '<option value="all">Todos os anos</option>' + years.map((y) => `<option value="${esc(y)}">${esc(y)}</option>`).join('');
+        if (years.includes(old)) select.value = old;
     }
 
-    // =====================================================
-    // 11. FILTRO DE PUBLICAÇÕES
-    // =====================================================
-
-    function filtered() {
-        const q = $('filtroTexto').value.toLowerCase();
-        const d = $('filtroDecisao').value;
-        const y = $('filtroAno').value;
-
-        return records.filter(r =>
-            (d === 'all' || r.decision === d) &&
-            (y === 'all' || r.year === y) &&
-            (
-                !q ||
-                [
-                    r.title,
-                    r.authors,
-                    r.journal,
-                    r.doi,
-                    r.keywords,
-                    r.abstract
-                ].join(' ').toLowerCase().includes(q)
-            )
-        );
+    function filteredRecords() {
+        const query = value('filtroTexto').toLowerCase(), decision = value('filtroDecisao'), year = value('filtroAno');
+        return state.records.filter((r) => (decision === 'all' || r.decision === decision) &&
+            (year === 'all' || r.year === year) && (!query || [r.title, r.authors, r.journal, r.doi, r.keywords, r.abstract, r.country].join(' ').toLowerCase().includes(query)));
     }
-
-    // =====================================================
-    // 12. TABELA DE PUBLICAÇÕES
-    // =====================================================
 
     function renderTable() {
-        const rows = filtered();
-
-        const pages = Math.max(
-            1,
-            Math.ceil(rows.length / pageSize)
-        );
-
-        currentPage = Math.min(currentPage, pages);
-
-        const slice = rows.slice(
-            (currentPage - 1) * pageSize,
-            currentPage * pageSize
-        );
-
-        $('corpoPublicacoes').innerHTML =
-            slice.length
-                ? slice.map(r => `
-                <tr>
-                    <td>
-                        <div class="pub-title">
-                            ${esc(r.title)}
-                        </div>
-
-                        <div class="pub-meta">
-                            ${esc(r.authors || 'Autor não informado')}
-                            ·
-                            ${esc(r.journal || 'Fonte não informada')}
-
-                            ${r.doi
-                        ? `· <a class="doi-link"
-                                    target="_blank"
-                                    rel="noopener"
-                                    href="https://doi.org/${encodeURIComponent(r.doi)}">
-                                    DOI
-                                   </a>`
-                        : ''
-                    }
-                        </div>
-                    </td>
-
-                    <td>${esc(r.year || '—')}</td>
-
-                    <td>${esc(r.source)}</td>
-
-                    <td>
-                        <span class="decision ${esc(r.decision)}">
-                            ${stateLabel[r.decision]}
-                        </span>
-                    </td>
-
-                    <td>
-                        <button
-                            class="triage-btn"
-                            data-triage="${esc(r.id)}">
-                            Avaliar
-                        </button>
-                    </td>
-                </tr>
-            `).join('')
-                : `
-                <tr>
-                    <td colspan="5" class="table-empty">
-                        ${records.length
-                    ? 'Nenhum resultado para os filtros selecionados.'
-                    : 'Nenhuma publicação importada. Exporte os resultados da Scopus em CSV ou BibTeX e importe aqui.'
-                }
-                    </td>
-                </tr>
-            `;
-
-        $('contagemTabela').textContent =
-            `${rows.length} registros · página ${currentPage}/${pages}`;
-
-        $('paginaAnterior').disabled = currentPage <= 1;
-        $('paginaProxima').disabled = currentPage >= pages;
+        const rows = filteredRecords(), pages = Math.max(1, Math.ceil(rows.length / state.pageSize));
+        state.page = Math.min(state.page, pages);
+        const slice = rows.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
+        const body = $('corpoPublicacoes'); if (!body) return;
+        body.innerHTML = slice.length ? slice.map((r) => `<tr>
+      <td><div class="pub-title">${esc(r.title)}</div><div class="pub-meta">${esc(r.authors || 'Autor não informado')} · ${esc(r.journal || 'Fonte não informada')} ${r.doi ? `· <a class="doi-link" target="_blank" rel="noopener" href="https://doi.org/${encodeURIComponent(r.doi)}">DOI</a>` : ''}</div></td>
+      <td>${esc(r.year || '—')}</td><td>${esc(r.source || '—')}</td>
+      <td><span class="decision ${esc(r.decision)}">${LABELS[r.decision] || 'Pendente'}</span></td>
+      <td><button class="triage-btn" data-triage="${esc(r.id)}">Avaliar</button></td></tr>`).join('') : `<tr><td colspan="5" class="table-empty">${state.records.length ? 'Nenhum resultado para os filtros selecionados.' : 'Nenhuma publicação importada. Importe CSV ou BibTeX exportado da Scopus.'}</td></tr>`;
+        setText('contagemTabela', `${rows.length} registros · página ${state.page}/${pages}`);
+        if ($('paginaAnterior')) $('paginaAnterior').disabled = state.page <= 1;
+        if ($('paginaProxima')) $('paginaProxima').disabled = state.page >= pages;
     }
 
-    // =====================================================
-    // 13. IDENTIFICAÇÃO DE OPORTUNIDADES
-    // =====================================================
+    function renderFlow() {
+        const included = state.records.filter((r) => r.decision === 'included').length;
+        const excluded = state.records.filter((r) => r.decision === 'excluded').length;
+        const maybe = state.records.filter((r) => r.decision === 'maybe').length;
+        const identified = state.importedTotal || state.records.length + state.duplicates;
+        const counts = {
+            fIdentificados: identified, fUnicos: state.records.length, fIncluidos: included, fExcluidos: excluded,
+            flowIdentificados: identified, flowDuplicados: state.duplicates, flowUnicos: state.records.length,
+            flowIncluidos: included, flowExcluidos: excluded, flowDuvida: maybe
+        };
+        Object.entries(counts).forEach(([id, n]) => setText(id, n));
+        [['fUnicos', state.records.length], ['fIncluidos', included], ['fExcluidos', excluded]].forEach(([id, n]) => {
+            const bar = $(id)?.parentElement?.querySelector('.funnel-track i');
+            if (bar) bar.style.width = `${identified ? Math.min(100, n / identified * 100) : 0}%`;
+        });
+    }
+
+    function extractResearchSignals(text) {
+        const phrases = [
+            /(?:future research|further research|future studies|research agenda|avenues for future research)[^.!?]{0,240}[.!?]?/ig,
+            /(?:limitation|limitations|limited by|this study is limited)[^.!?]{0,240}[.!?]?/ig,
+            /(?:pesquisas futuras|trabalhos futuros|agenda de pesquisa|limita[cç][õo]es)[^.!?]{0,240}[.!?]?/ig
+        ];
+        const found = [];
+        phrases.forEach((re) => { let m; while ((m = re.exec(text || '')) && found.length < 5) found.push(m[0].trim()); });
+        return [...new Set(found)];
+    }
 
     function renderOpportunities() {
-        const terms = keywordCounts();
-
-        const included = records.filter(
-            r => r.decision === 'included'
-        );
-
-        if (!records.length) {
-            $('listaOportunidades').innerHTML = `
-            <div class="opportunity-card">
-                <span class="op-icon">⌕</span>
-
-                <b>Aguardando dados</b>
-
-                <p>
-                    Importe publicações para identificar temas
-                    recorrentes e tópicos que merecem investigação adicional.
-                </p>
-            </div>
-        `;
-
+        const target = $('listaOportunidades'); if (!target) return;
+        if (!state.records.length) {
+            target.innerHTML = '<div class="opportunity-card"><b>Aguardando dados reais</b><p>Importe publicações exportadas da Scopus. Nenhum resultado científico é presumido nesta versão.</p></div>';
             return;
         }
-
-        const allTerms = terms.slice(0, 6);
-        const opportunities = [];
-
-        if (allTerms.length) {
-            opportunities.push({
-                title: 'Temas mais presentes',
-
-                desc:
-                    `Termos frequentes nos metadados: ${allTerms.slice(0, 4).map(x => x[0]).join(', ')
-                    }. Investigue como esses tópicos se relacionam e evoluem.`
-            });
-        }
-
-        const years = yearCounts();
-
-        if (years.length > 1) {
-            opportunities.push({
-                title: 'Evolução temporal',
-
-                desc:
-                    `A base cobre ${years[0][0]} a ${years[years.length - 1][0]
-                    }. Compare períodos e identifique mudanças na agenda de pesquisa.`
-            });
-        }
-
-        const noAbstract = records.filter(
-            r => !r.abstract
-        ).length;
-
-        if (noAbstract) {
-            opportunities.push({
-                title: 'Metadados incompletos',
-
-                desc:
-                    `${noAbstract} registros não possuem resumo. Complemente os metadados antes de concluir a síntese temática.`
-            });
-        }
-
-        const few = terms
-            .filter(x => x[1] === 1)
-            .slice(0, 4);
-
-        if (few.length) {
-            opportunities.push({
-                title: 'Tópicos pouco frequentes',
-
-                desc:
-                    `Termos observados uma única vez: ${few.map(x => x[0]).join(', ')
-                    }. Verifique nos textos completos se representam linhas emergentes ou apenas variações de indexação.`
-            });
-        }
-
-        if (included.length) {
-            opportunities.push({
-                title: 'Corpus incluído',
-
-                desc:
-                    `${included.length} estudos foram marcados como incluídos. A leitura integral e a extração padronizada devem fundamentar a síntese final.`
-            });
-        }
-
-        $('listaOportunidades').innerHTML =
-            opportunities.slice(0, 3).map((o, i) => `
-            <div class="opportunity-card">
-                <span class="op-icon">
-                    ${['⌁', '◷', '✧'][i]}
-                </span>
-
-                <b>${esc(o.title)}</b>
-
-                <p>${esc(o.desc)}</p>
-            </div>
-        `).join('');
+        const terms = keywordCounts(), years = yearCounts(), journals = journalCounts();
+        const noAbstract = state.records.filter((r) => !r.abstract).length;
+        const rare = terms.filter(([, count]) => count <= 2).slice(-5);
+        const recentYear = years.length ? years[years.length - 1][0] : null;
+        const recentRecords = recentYear ? state.records.filter((r) => r.year === recentYear).length : 0;
+        const signals = state.records.flatMap((r) => extractResearchSignals(r.abstract)).slice(0, 5);
+        const cards = [];
+        if (terms.length) cards.push({ title: 'Temas pouco frequentes no corpus', text: rare.length ? `Termos com até duas ocorrências: ${rare.map(([t, n]) => `${t} (${n})`).join(', ')}.` : 'Não há termos de baixa frequência suficientes para destacar.', caveat: 'Baixa frequência é apenas uma pista; não demonstra ausência de estudos nem lacuna científica.' });
+        if (years.length > 1) cards.push({ title: 'Distribuição temporal', text: `Os registros cobrem ${years[0][0]} a ${years[years.length - 1][0]}. No ano mais recente presente na base (${recentYear}), há ${recentRecords} registros.`, caveat: 'A interpretação de crescimento exige considerar a data de busca e possíveis anos incompletos.' });
+        if (journals.length) cards.push({ title: 'Concentração por periódico', text: `Fontes mais frequentes: ${journals.slice(0, 3).map(([j, n]) => `${j} (${n})`).join('; ')}.`, caveat: 'A concentração depende dos metadados de fonte e não representa, por si só, qualidade ou relevância.' });
+        if (signals.length) cards.push({ title: 'Menções a limitações e pesquisas futuras', text: signals.join(' '), caveat: 'Trechos extraídos automaticamente de resumos; confira o contexto no artigo completo antes de utilizar.' });
+        if (noAbstract) cards.push({ title: 'Completude dos metadados', text: `${noAbstract} de ${state.records.length} registros não possuem resumo no arquivo importado.`, caveat: 'Considere complementar os metadados para reduzir limitações na triagem e na síntese.' });
+        if (!cards.length) cards.push({ title: 'Base importada', text: `${state.records.length} registros únicos disponíveis para análise.`, caveat: 'A interpretação depende da triagem e leitura crítica dos estudos.' });
+        target.innerHTML = cards.slice(0, 5).map((c) => `<article class="opportunity-card"><b>${esc(c.title)}</b><p>${esc(c.text)}</p><span class="caveat">${esc(c.caveat)}</span></article>`).join('');
     }
 
-    // =====================================================
-    // 14. MODAL DE TRIAGEM
-    // =====================================================
+    function render() {
+        const included = state.records.filter((r) => r.decision === 'included').length;
+        const pending = state.records.filter((r) => r.decision === 'pending' || r.decision === 'maybe').length;
+        setText('totalPub', state.importedTotal || state.records.length + state.duplicates);
+        setText('totalUnicos', state.records.length);
+        setText('duplicados', `${state.duplicates} duplicatas identificadas`);
+        setText('totalIncluidos', included);
+        setText('taxaInclusao', `${state.records.length ? Math.round(included / state.records.length * 100) : 0}% dos registros únicos`);
+        setText('totalPendentes', pending);
+        updateYearFilter(); renderFlow(); renderTable(); drawCharts(); renderOpportunities();
+        renderExecutionStatus();
+    }
+
+    function renderExecutionStatus() {
+        const ex = state.execution;
+        const hasData = ex.searchDate || ex.rawCount !== '' || ex.filters || ex.notes;
+        setText('statusExecucao', hasData ? `Registro local salvo. Data: ${ex.searchDate || 'não informada'} · Total bruto informado: ${ex.rawCount || 'não informado'}.` : 'Nenhuma execução de busca foi registrada.');
+    }
 
     function openTriage(id) {
-        activeRecord = records.find(
-            r => r.id === id
-        );
-
-        if (!activeRecord) return;
-
-        $('detalheRegistro').innerHTML = `
-        <b>${esc(activeRecord.title)}</b>
-        <br>
-
-        ${esc(activeRecord.authors)}
-        ·
-        ${esc(activeRecord.journal)}
-        ·
-        ${esc(activeRecord.year)}
-
-        <br>
-
-        ${activeRecord.doi
-                ? `DOI: ${esc(activeRecord.doi)}<br>`
-                : ''
-            }
-
-        ${activeRecord.abstract
-                ? `<br>${esc(activeRecord.abstract.slice(0, 900))}
-                    ${activeRecord.abstract.length > 900 ? '…' : ''}`
-                : '<br><i>Resumo não disponível no arquivo importado.</i>'
-            }
-    `;
-
-        $('decisaoRegistro').value =
-            activeRecord.decision;
-
-        $('motivoRegistro').value =
-            activeRecord.reason || '';
-
-        $('modalTriagem').classList.add('open');
-
-        $('modalTriagem').setAttribute(
-            'aria-hidden',
-            'false'
-        );
+        const record = state.records.find((r) => r.id === id); if (!record) return;
+        state.activeRecordId = id;
+        $('detalheRegistro').innerHTML = `<b>${esc(record.title)}</b><div class="detail-meta">${esc(record.authors || 'Autores não informados')} · ${esc(record.journal || 'Fonte não informada')} · ${esc(record.year || 'Ano não informado')}</div>${record.doi ? `<div class="detail-meta">DOI: ${esc(record.doi)}</div>` : ''}<div class="detail-abstract">${esc(record.abstract || 'Resumo não disponível no arquivo importado.')}</div>`;
+        $('decisaoRegistro').value = record.decision || 'pending';
+        $('motivoRegistro').value = record.reason || '';
+        if ($('textoCompleto')) $('textoCompleto').value = record.fullTextStatus || 'not_checked';
+        if ($('lacunasRegistro')) $('lacunasRegistro').value = record.researchGaps || '';
+        $('modalTriagem').classList.add('open'); $('modalTriagem').setAttribute('aria-hidden', 'false');
     }
 
-    function closeModal() {
-        $('modalTriagem').classList.remove('open');
-
-        $('modalTriagem').setAttribute(
-            'aria-hidden',
-            'true'
-        );
-
-        activeRecord = null;
+    function closeModal() { $('modalTriagem')?.classList.remove('open'); $('modalTriagem')?.setAttribute('aria-hidden', 'true'); state.activeRecordId = null; }
+    function download(filename, content, mime = 'text/plain;charset=utf-8') {
+        const blob = new Blob([content], { type: mime }), url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1200);
     }
-
-    // =====================================================
-    // 15. EXPORTAÇÃO DE ARQUIVOS
-    // =====================================================
-
-    function download(
-        name,
-        content,
-        type = 'text/plain;charset=utf-8'
-    ) {
-        const blob = new Blob(
-            [content],
-            { type }
-        );
-
-        const url = URL.createObjectURL(blob);
-
-        const a = document.createElement('a');
-
-        a.href = url;
-        a.download = name;
-
-        a.click();
-
-        setTimeout(
-            () => URL.revokeObjectURL(url),
-            1000
-        );
-    }
-
-    // Exportação CSV
     function exportCSV() {
-        const cols = [
-            'title',
-            'authors',
-            'year',
-            'journal',
-            'doi',
-            'abstract',
-            'keywords',
-            'type',
-            'source',
-            'decision',
-            'reason'
-        ];
-
-        const quote = v =>
-            '"' + String(v ?? '').replace(/"/g, '""') + '"';
-
-        const lines = [
-            cols.join(','),
-
-            ...records.map(r =>
-                cols.map(c => quote(r[c])).join(',')
-            )
-        ];
-
-        download(
-            'publicacoes-triagem-rsl.csv',
-            '\uFEFF' + lines.join('\r\n'),
-            'text/csv;charset=utf-8'
-        );
+        const columns = ['title', 'authors', 'year', 'journal', 'doi', 'abstract', 'keywords', 'indexedKeywords', 'type', 'country', 'affiliations', 'source', 'decision', 'reason', 'fullTextStatus', 'researchGaps'];
+        const quote = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const csv = [columns.join(','), ...state.records.map((r) => columns.map((c) => quote(r[c])).join(','))].join('\r\n');
+        download('capital-research-publicacoes-triagem.csv', '\uFEFF' + csv, 'text/csv;charset=utf-8');
     }
-
-    // Backup completo
     function exportAll() {
-        download(
-            'backup-pesquisa-mercado-capitais.json',
-
-            JSON.stringify({
-                exportedAt: new Date().toISOString(),
-                protocol: getProtocol(),
-                records,
-                duplicates
-            }, null, 2),
-
-            'application/json;charset=utf-8'
-        );
+        readExecutionForm();
+        download('capital-research-backup-rsl.json', JSON.stringify({ exportedAt: new Date().toISOString(), protocol: getProtocol(), execution: state.execution, records: state.records, duplicates: state.duplicates, importedTotal: state.importedTotal }, null, 2), 'application/json;charset=utf-8');
+    }
+    function exportProtocol() { download('protocolo-rsl-mercado-capitais.json', JSON.stringify({ ...getProtocol(), execution: state.execution }, null, 2), 'application/json;charset=utf-8'); }
+    function exportFlow() {
+        const rows = [
+            ['Etapa', 'Quantidade', 'Observação'],
+            ['Registros importados (contagem de arquivos)', state.importedTotal, 'Pode diferir do total bruto da Scopus'],
+            ['Total bruto informado pela Scopus', state.execution.rawCount, 'Informado manualmente pelo pesquisador'],
+            ['Duplicatas identificadas', state.duplicates, 'Deduplicação automática; revisar manualmente'],
+            ['Registros únicos', state.records.length, 'Registros mantidos após deduplicação'],
+            ['Incluídos', state.records.filter((r) => r.decision === 'included').length, 'Decisão registrada na plataforma'],
+            ['Excluídos', state.records.filter((r) => r.decision === 'excluded').length, 'Conferir justificativa individual'],
+            ['Dúvida / texto completo', state.records.filter((r) => r.decision === 'maybe').length, 'Aguardando decisão final']
+        ];
+        const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+        download('registro-fluxo-selecao-rsl.csv', '\uFEFF' + csv, 'text/csv;charset=utf-8');
     }
 
-    // =====================================================
-    // 16. INICIALIZAÇÃO DO SISTEMA
-    // =====================================================
-
-    function init() {
-
-        loadLocal();
-
-        render();
-
-        // Importação de arquivos
-        $('importarArquivo').addEventListener(
-            'change',
-            e => {
-                importFiles([...e.target.files]);
-                e.target.value = '';
-            }
-        );
-
-        $('importarTabela').addEventListener(
-            'change',
-            e => {
-                importFiles([...e.target.files]);
-                e.target.value = '';
-            }
-        );
-
-        // Salvar protocolo
-        $('salvarProtocolo').addEventListener(
-            'click',
-            () => {
-                saveLocal();
-
-                $('statusProtocolo').textContent =
-                    'Protocolo salvo neste navegador.';
-            }
-        );
-
-        // Copiar expressão de busca
-        $('copiarBusca').addEventListener(
-            'click',
-            async () => {
-                try {
-                    await navigator.clipboard.writeText(
-                        $('expressao').value
-                    );
-
-                    $('statusProtocolo').textContent =
-                        'Expressão de busca copiada.';
-
-                } catch {
-                    $('statusProtocolo').textContent =
-                        'Selecione e copie a expressão manualmente.';
-                }
-            }
-        );
-
-        // Navegação até protocolo
-        $('abrirProtocolo').addEventListener(
-            'click',
-            () => $('protocolo').scrollIntoView({
-                behavior: 'smooth'
-            })
-        );
-
-        // Exportar protocolo
-        $('baixarProtocolo').addEventListener(
-            'click',
-            () => download(
-                'protocolo-rsl-mercado-capitais.json',
-
-                JSON.stringify(
-                    getProtocol(),
-                    null,
-                    2
-                ),
-
-                'application/json'
-            )
-        );
-
-        // Exportações
-        $('exportarCSV').addEventListener(
-            'click',
-            exportCSV
-        );
-
-        $('exportarTudo').addEventListener(
-            'click',
-            exportAll
-        );
-
-        // Filtros
-        [
-            'filtroTexto',
-            'filtroDecisao',
-            'filtroAno'
-        ].forEach(id => {
-            $(id).addEventListener(
-                id === 'filtroTexto' ? 'input' : 'change',
-                () => {
-                    currentPage = 1;
-                    renderTable();
-                }
-            );
+    function bindEvents() {
+        ['importarArquivo', 'importarTabela'].forEach((id) => $(id)?.addEventListener('change', (e) => { importFiles([...e.target.files]); e.target.value = ''; }));
+        $('salvarProtocolo')?.addEventListener('click', () => { save(); setText('statusProtocolo', 'Protocolo salvo localmente neste navegador.'); });
+        $('copiarBusca')?.addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(value('expressao')); setText('statusProtocolo', 'Expressão de busca copiada.'); }
+            catch { setText('statusProtocolo', 'Não foi possível copiar automaticamente. Selecione e copie a expressão manualmente.'); }
         });
-
-        // Abrir triagem
-        $('corpoPublicacoes').addEventListener(
-            'click',
-            e => {
-                const b = e.target.closest('[data-triage]');
-
-                if (b) {
-                    openTriage(b.dataset.triage);
-                }
-            }
-        );
-
-        // Fechar modal
-        $('fecharModal').addEventListener(
-            'click',
-            closeModal
-        );
-
-        $('cancelarTriagem').addEventListener(
-            'click',
-            closeModal
-        );
-
-        $('modalTriagem').addEventListener(
-            'click',
-            e => {
-                if (e.target === $('modalTriagem')) {
-                    closeModal();
-                }
-            }
-        );
-
-        // Salvar decisão da triagem
-        $('salvarTriagem').addEventListener(
-            'click',
-            () => {
-                if (!activeRecord) return;
-
-                activeRecord.decision =
-                    $('decisaoRegistro').value;
-
-                activeRecord.reason =
-                    $('motivoRegistro').value.trim();
-
-                saveLocal();
-
-                closeModal();
-
-                render();
-            }
-        );
-
-        // Paginação
-        $('paginaAnterior').addEventListener(
-            'click',
-            () => {
-                currentPage--;
-                renderTable();
-            }
-        );
-
-        $('paginaProxima').addEventListener(
-            'click',
-            () => {
-                currentPage++;
-                renderTable();
-            }
-        );
-
-        // Salvamento automático do protocolo
-        [
-            'pergunta',
-            'baseDados',
-            'periodo',
-            'expressao',
-            'inclusao',
-            'exclusao'
-        ].forEach(id => {
-            $(id).addEventListener(
-                'change',
-                saveLocal
-            );
+        $('abrirProtocolo')?.addEventListener('click', () => $('protocolo')?.scrollIntoView({ behavior: 'smooth' }));
+        $('baixarProtocolo')?.addEventListener('click', exportProtocol);
+        $('exportarCSV')?.addEventListener('click', exportCSV);
+        $('exportarTudo')?.addEventListener('click', exportAll);
+        $('salvarExecucao')?.addEventListener('click', () => { save(); setText('statusExecucao', 'Registro da busca salvo localmente. Confirme se os dados correspondem à execução real na Scopus.'); });
+        $('exportarFluxo')?.addEventListener('click', exportFlow);
+        ['pergunta', 'baseDados', 'periodo', 'expressao', 'inclusao', 'exclusao', 'dataBusca', 'quantidadeBruta', 'filtrosBusca', 'observacoesBusca'].forEach((id) => $(id)?.addEventListener('change', save));
+        ['filtroTexto', 'filtroDecisao', 'filtroAno'].forEach((id) => $(id)?.addEventListener(id === 'filtroTexto' ? 'input' : 'change', () => { state.page = 1; renderTable(); }));
+        $('corpoPublicacoes')?.addEventListener('click', (e) => { const btn = e.target.closest('[data-triage]'); if (btn) openTriage(btn.dataset.triage); });
+        $('fecharModal')?.addEventListener('click', closeModal); $('cancelarTriagem')?.addEventListener('click', closeModal);
+        $('modalTriagem')?.addEventListener('click', (e) => { if (e.target === $('modalTriagem')) closeModal(); });
+        $('salvarTriagem')?.addEventListener('click', () => {
+            const record = state.records.find((r) => r.id === state.activeRecordId); if (!record) return;
+            record.decision = value('decisaoRegistro'); record.reason = value('motivoRegistro').trim();
+            record.fullTextStatus = value('textoCompleto'); record.researchGaps = value('lacunasRegistro').trim();
+            save(); closeModal(); render();
         });
+        $('paginaAnterior')?.addEventListener('click', () => { state.page = Math.max(1, state.page - 1); renderTable(); });
+        $('paginaProxima')?.addEventListener('click', () => { state.page++; renderTable(); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
     }
 
-    // Inicialização após carregamento do HTML
-    document.addEventListener(
-        'DOMContentLoaded',
-        init
-    );
-
+    function init() { load(); bindEvents(); render(); }
+    document.addEventListener('DOMContentLoaded', init);
 })();

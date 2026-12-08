@@ -1,112 +1,109 @@
-# Plataforma web proposta, ainda em desenvolvimento, para apoio à Revisão Sistemática da Literatura (RSL) sobre mercado de capitais.
+# Relatório de utilização — Capital Research
 
-## 1. Apresentação
-O Capital Research é uma plataforma web para apoiar pesquisadores iniciantes no acesso ao estado da arte da literatura científica sobre o mercado de capitais. Organiza metadados bibliográficos, acompanha etapas de seleção da Revisão Sistemática da Literatura (RSL) e apresenta indicadores exploratórios. Foi construída em HTML, CSS e JavaScript. A coleta bibliográfica nesta versão ocorre pela exportação Scopus em CSV/BibTeX e importação no dashboard; não requer R.
+## Situação da proposta
 
-## 2. Acesso local
-1. Baixe e extraia o ZIP do projeto.
-2. Abra `index.html` em Chrome, Edge ou Firefox atualizado.
-3. A página apresenta indicadores, gráficos, protocolo, publicações, oportunidades e etapas metodológicas.
+A presente proposta reflete um **potencial produto técnico ainda não concluído**. A plataforma é uma estrutura inicial em desenvolvimento. A execução da revisão na Scopus, a validação do protocolo, a triagem dos estudos e a análise crítica ainda precisam ser realizadas para que existam resultados científicos finais.
 
-Não é necessário instalar dependências. Chart.js e fontes são carregados por CDN, portanto conexão com a internet habilita gráficos e fontes externas. A importação de arquivos locais funciona no navegador.
+## 1. Acessar localmente ou Site
 
-## 3. Publicação no GitHub Pages
-1. Acesse o repositório GitHub do trabalho.
-2. Substitua os arquivos antigos pelos arquivos deste projeto.
-3. Envie (commit e push) os arquivos para a branch principal, normalmente `main`.
-4. Abra **Settings → Pages**.
-5. Em **Build and deployment**, selecione **Deploy from a branch**.
-6. Escolha branch `main` e pasta `/ (root)` e salve.
-7. Aguarde a publicação e abra a URL apresentada pelo GitHub Pages.
+1. Baixe e extraia a pasta do projeto.
+2. Mantenha `index.html`, `style.css` e `app.js` na mesma pasta.
+3. Abra `index.html` em navegador atualizado.
+4. Para executar por servidor local, abra um terminal na pasta e execute `python -m http.server 8000`; depois acesse `http://localhost:8000`.
 
-O arquivo inicial deve se chamar `index.html` e permanecer na raiz publicada.
+Site: https://william-vale.github.io/capital-research/
 
-## 4. Etapa 1 — Protocolo RSL
-1. Acesse **Protocolo RSL**.
-2. Ajuste a pergunta de pesquisa.
-3. Confirme base, período, idiomas e tipos documentais.
-4. Revise expressão de busca e critérios de inclusão/exclusão com o orientador.
-5. Clique **Salvar protocolo**.
-6. Use **Copiar expressão de busca** e leve a consulta à busca avançada da Scopus.
-7. Exporte o protocolo JSON para preservar a versão aprovada.
+## 2. Configurar o protocolo RSL
 
-A expressão carregada é proposta inicial. Registre a versão final realmente executada.
+1. Abra a seção **Protocolo RSL**.
+2. Revise a pergunta de pesquisa, a base, o período, a expressão e os critérios de inclusão e exclusão.
+3. Valide a estratégia com a orientação acadêmica antes de executá-la.
+4. Salve e exporte o protocolo JSON para manter a versão utilizada.
 
-## 5. Etapa 2 — Busca e coleta na Scopus
-1. Abra a busca avançada da Scopus pelo link no dashboard.
-2. Cole a expressão aprovada e execute a busca.
-3. Aplique filtros definidos no protocolo.
-4. Registre data, expressão exata e total de resultados.
-5. Exporte como CSV ou BibTeX, incluindo título, autores, ano, fonte/periódico, DOI, resumo e palavras-chave quando disponíveis.
-6. Salve os arquivos exportados.
+A expressão preenchida na plataforma é uma proposta inicial. Não deve ser descrita como busca executada ou validada sem a execução efetiva na Scopus.
 
-O dashboard não realiza login nem consulta a API Scopus. Assim, não armazena credenciais pessoais ou institucionais no navegador e respeita as permissões de acesso da base.
+## 3. Executar e registrar a busca na Scopus
 
-## 6. Etapa 3 — Importação e deduplicação
-1. Clique **Importar Scopus CSV / BibTeX**.
+1. Acesse a busca avançada da Scopus pelo link do dashboard.
+2. Cole a expressão aprovada e aplique os filtros definidos no protocolo.
+3. Registre a data, os filtros e o total bruto retornado.
+4. Exporte CSV ou BibTeX com título, autores, ano, fonte, DOI, resumo, palavras-chave, tipo documental e afiliações/país, quando disponíveis.
+5. Preserve os arquivos brutos exportados.
+6. Na seção **Rastreabilidade da busca e seleção**, registre data, total bruto, filtros e observações e salve.
+
+A plataforma não consulta diretamente a API Scopus nem coleta resultados automaticamente.
+
+## 4. Importar e conferir os dados
+
+1. Clique em **Importar Scopus CSV / BibTeX**.
 2. Selecione um ou mais arquivos exportados.
-3. Confira total de registros e duplicatas ignoradas.
-4. O sistema tenta identificar duplicatas pelo DOI; sem DOI, usa título normalizado e ano.
-5. Confira manualmente títulos semelhantes, versões online/impresso e metadados incompletos.
+3. Confira a quantidade importada e as duplicatas identificadas.
+4. A deduplicação usa DOI; quando não há DOI, usa título normalizado e ano.
+5. Revise manualmente possíveis duplicatas e registros semelhantes. A rotina automática é uma assistência, não uma decisão metodológica definitiva.
 
-## 7. Etapa 4 — Triagem
-1. Vá a **Publicações e triagem**.
-2. Pesquise por título, autor, DOI ou palavra-chave; filtre por ano ou decisão.
-3. Clique **Avaliar**.
-4. Marque **Incluir**, **Excluir** ou **Dúvida / consultar texto completo**.
-5. Registre justificativa para cada exclusão.
+## 5. Realizar a triagem
+
+1. Na seção **Publicações e triagem**, pesquise por título, autor, DOI ou palavra-chave.
+2. Clique em **Avaliar**.
+3. Marque Pendente, Incluído, Excluído ou Dúvida / texto completo.
+4. Registre justificativa para exclusões.
+5. Atualize o status do texto completo e registre limitações ou sugestões futuras apenas quando tiverem sido identificadas no resumo ou no artigo.
 6. Salve a decisão.
 
-As decisões ficam no armazenamento local do navegador. Não limpe os dados antes de exportar backup.
+A decisão final permanece sob responsabilidade do pesquisador. A triagem por título e resumo não substitui a leitura integral dos estudos elegíveis.
 
-## 8. Etapa 5 — Análise
-A visão geral apresenta registros importados, únicos, duplicatas, estudos incluídos e pendentes, distribuição anual, palavras-chave frequentes e andamento da triagem. Oportunidades apresenta pistas exploratórias derivadas dos metadados. Não são conclusões científicas automáticas: devem ser confrontadas com leitura integral e síntese crítica.
+## 6. Analisar os indicadores
 
-## 9. Etapa 6 — Exportação e backup
-- **Exportar CSV:** base de publicações com decisão e justificativa.
-- **Exportar base e decisões:** backup JSON com protocolo, registros e decisões.
-- **Exportar protocolo JSON:** configuração da revisão.
+O dashboard apresenta, conforme a disponibilidade dos metadados:
 
-Recomenda-se exportar backup ao final de cada sessão e manter cópias dos arquivos originais Scopus.
+- Evolução anual das publicações;
+- Frequência de palavras-chave;
+- Periódicos com mais registros;
+- Autores mais recorrentes;
+- Tipos documentais;
+- Países, somente quando o arquivo possuir um campo explícito de país.
 
-## 10. Estrutura técnica
-| Arquivo | Finalidade |
-|---|---|
-| `index.html` | Estrutura da interface e seções |
-| `style.css` | Identidade visual, componentes e responsividade |
-| `app.js` | Importação, deduplicação, triagem, gráficos e exportação |
-| `PROTOCOLO_RSL.md` | Protocolo metodológico proposto |
-| `README.md` | Instalação, execução e limitações |
+As contagens de autores dependem da forma como os nomes são separados e exportados. Confira nomes homônimos, variações e grafias antes de utilizar os números em uma análise acadêmica.
 
-## 11. Metodologia do produto
-A construção acompanha as etapas propostas: (1) definição de protocolo RSL; (2) busca e coleta na Scopus com exportação de metadados; (3) desenvolvimento de plataforma web em JavaScript para organizar e disponibilizar resultados; e (4) publicação em hospedagem estática, como GitHub Pages.
+## 7. Interpretar possíveis oportunidades
 
-## 12. Resultados esperados e limitações
-Espera-se facilitar o acesso de pesquisadores iniciantes ao panorama da literatura em mercado de capitais e apoiar a identificação de temas que merecem investigação. A ferramenta não substitui a base Scopus, a leitura dos artigos nem a avaliação metodológica. Como a pesquisa ainda precisa ser executada, não se afirmam resultados empíricos ou conclusões sobre o estado da arte. Os indicadores refletem o corpus somente após importação de dados reais e conclusão da triagem.
+O módulo exploratório pode destacar termos pouco frequentes, distribuição temporal, concentração por periódico, ausência de resumos e menções a limitações ou pesquisas futuras encontradas em resumos.
 
-## 13. Checklist de conclusão
-- [ ] Validar pergunta e protocolo com orientador.
-- [ ] Testar e aprovar expressão de busca.
-- [ ] Executar busca Scopus e registrar data/filtros.
-- [ ] Exportar e preservar arquivos originais.
-- [ ] Importar todos os resultados relevantes.
-- [ ] Conferir duplicatas.
-- [ ] Concluir triagem e justificar exclusões.
-- [ ] Ler textos completos dos estudos elegíveis.
-- [ ] Realizar extração padronizada e síntese crítica.
-- [ ] Exportar dados, decisões e backups.
-- [ ] Publicar dashboard e testar acesso público.
-- [ ] Atualizar relatório com números reais e limitações observadas.
+Esses elementos são pistas para leitura e investigação. Frequência baixa ou ausência de uma palavra-chave não comprova lacuna científica. A validação depende da leitura dos textos completos e da comparação crítica dos estudos.
 
+## 8. Exportar e preservar os resultados
 
-## Situação atual da proposta
+- **Exportar CSV:** base bibliográfica, decisões, justificativas e campos de triagem.
+- **Exportar base e decisões:** backup JSON com protocolo, execução e registros.
+- **Exportar protocolo JSON:** cópia dos parâmetros do protocolo.
+- **Exportar relatório de seleção CSV:** resumo dos números registrados na plataforma.
 
-A presente proposta reflete o desenvolvimento de um potencial produto técnico, denominado Capital Research, concebido para apoiar pesquisadores iniciantes no acesso ao estado da arte da literatura científica sobre o mercado de capitais.
+Os números informados manualmente como total bruto da Scopus e os registros efetivamente importados são campos diferentes. Confira diferenças antes de apresentar um fluxograma formal da revisão.
 
-É importante destacar que o produto ainda não se encontra concluído. A plataforma apresentada representa uma estrutura inicial em desenvolvimento, cujas funcionalidades, metodologia de Revisão Sistemática da Literatura (RSL) e recursos de análise bibliométrica ainda dependem de validação, aprimoramento e aplicação com dados científicos efetivamente coletados.
+## 9. Publicar no GitHub Pages
 
-Da mesma forma, a pesquisa bibliográfica ainda deverá ser executada conforme o protocolo RSL estabelecido, incluindo a realização das buscas na base Scopus, a seleção dos estudos, a análise dos resultados e a identificação fundamentada de possíveis oportunidades de pesquisa.
+1. Envie os arquivos do projeto para a branch `main`.
+2. No repositório, abra **Settings → Pages**.
+3. Em Build and deployment, selecione **Deploy from a branch**.
+4. Selecione `main` e `/(root)` e salve.
+5. Aguarde a publicação e teste o endereço fornecido pelo GitHub.
 
-Portanto, os indicadores, gráficos e análises disponibilizados pela plataforma possuem caráter demonstrativo enquanto não forem alimentados e validados com os dados reais da revisão.
+## 10. Armazenamento e limitações
 
-O resultado esperado é a construção de uma plataforma web de acesso público que reúna informações sobre a produção científica em mercado de capitais, facilitando a compreensão do estado da arte e auxiliando na identificação de possíveis caminhos para pesquisas futuras.
+Os registros ficam no LocalStorage do navegador utilizado. Não existe sincronização entre dispositivos ou servidor próprio. Limpar os dados do navegador pode apagar a base; faça backups frequentes.
+
+A plataforma não substitui a Scopus, não realiza coleta automática por API, não avalia automaticamente a qualidade metodológica dos artigos e não produz conclusões científicas sem análise do pesquisador.
+
+## 11. Checklist de conclusão da pesquisa
+
+- [ ] Validar e aprovar o protocolo.
+- [ ] Executar a busca na Scopus e registrar data, filtros e total.
+- [ ] Preservar os arquivos originais exportados.
+- [ ] Importar os registros e conferir duplicatas.
+- [ ] Concluir a triagem e justificar exclusões.
+- [ ] Consultar os textos completos dos estudos elegíveis.
+- [ ] Extrair objetivo, método, resultados, limitações e agenda futura.
+- [ ] Validar os indicadores e oportunidades com leitura crítica.
+- [ ] Exportar os backups e publicar a versão validada da plataforma.
+
+**Capital Research — potencial produto técnico em desenvolvimento.**

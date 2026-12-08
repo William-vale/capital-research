@@ -38,6 +38,9 @@
                 <h1>Pesquisa no Mercado<br class="desktop-break"> de Capitais</h1>
                 <p>Uma visão organizada do estado da arte, das tendências acadêmicas e das oportunidades de pesquisa.
                 </p>
+                <div class="proposal-banner"><b>PROPOSTA EM DESENVOLVIMENTO</b><span>Produto técnico potencial, ainda
+                        não concluído. Indicadores demonstrativos até a importação e validação de dados reais.</span>
+                </div>
             </div>
             <div class="hero-actions"><label class="upload-btn">↑ Importar Scopus CSV / BibTeX<input type="file"
                         id="importarArquivo" accept=".csv,.bib,.bibtex,.txt" multiple hidden></label><button
@@ -76,6 +79,85 @@
             <div class="chart-wrap"><canvas id="graficoAnual"></canvas></div>
             <div class="chart-foot"><span><i class="legend-orange"></i> Publicações por ano</span><span
                     id="periodoAnalise">Aguardando importação</span></div>
+        </section>
+        <div class="two-col extra-charts">
+            <section class="panel">
+                <div class="panel-head">
+                    <div>
+                        <div class="eyebrow">PRODUÇÃO CIENTÍFICA</div>
+                        <h2>Periódicos com mais registros</h2>
+                        <p>Contagem baseada no campo Source title importado.</p>
+                    </div>
+                </div>
+                <div class="chart-wrap small"><canvas id="graficoPeriodicos"></canvas></div>
+            </section>
+            <section class="panel">
+                <div class="panel-head">
+                    <div>
+                        <div class="eyebrow">PERFIL DOCUMENTAL</div>
+                        <h2>Tipos de publicação</h2>
+                        <p>Distribuição dos tipos documentais disponíveis.</p>
+                    </div>
+                </div>
+                <div class="chart-wrap small"><canvas id="graficoTipos"></canvas></div>
+            </section>
+        </div>
+        <div class="two-col extra-charts">
+            <section class="panel">
+                <div class="panel-head">
+                    <div>
+                        <div class="eyebrow">CONTRIBUIÇÃO CIENTÍFICA</div>
+                        <h2>Autores mais recorrentes</h2>
+                        <p>Autores identificados nos metadados importados.</p>
+                    </div>
+                </div>
+                <div class="chart-wrap small"><canvas id="graficoAutores"></canvas></div>
+            </section>
+            <section class="panel">
+                <div class="panel-head">
+                    <div>
+                        <div class="eyebrow">ORIGEM DOS ESTUDOS</div>
+                        <h2>Países identificados</h2>
+                        <p>Quando o arquivo exportado contém afiliação ou país.</p>
+                    </div>
+                </div>
+                <div class="chart-wrap small"><canvas id="graficoPaises"></canvas></div>
+                <div id="paisesVazios" class="empty-note">O arquivo importado não apresenta países identificáveis.</div>
+            </section>
+        </div>
+        <section class="panel" id="rastreabilidade">
+            <div class="panel-head">
+                <div>
+                    <div class="eyebrow">REGISTRO DA EXECUÇÃO</div>
+                    <h2>Rastreabilidade da busca e seleção</h2>
+                    <p>Registre os parâmetros efetivamente utilizados. Não preencha com estimativas.</p>
+                </div><span class="tag orange-tag">REGISTRO METODOLÓGICO</span>
+            </div>
+            <div class="protocol-grid">
+                <label class="field">Data da busca<input id="dataBusca" type="date"></label>
+                <label class="field">Quantidade bruta informada pela Scopus<input id="quantidadeBruta" type="number"
+                        min="0" placeholder="Ex.: 250"></label>
+                <label class="field full">Filtros aplicados na Scopus<textarea id="filtrosBusca" rows="2"
+                        placeholder="Ex.: período, idioma, tipo documental, área temática..."></textarea></label>
+                <label class="field full">Observações / ajustes da estratégia<textarea id="observacoesBusca" rows="2"
+                        placeholder="Registre alterações, data de exportação, limitações ou observações."></textarea></label>
+            </div>
+            <div class="protocol-actions"><button class="primary-btn" id="salvarExecucao">Salvar registro da
+                    busca</button><button class="outline-btn" id="exportarFluxo">Exportar relatório de seleção
+                    CSV</button></div>
+            <p class="inline-status" id="statusExecucao" role="status">Nenhuma execução de busca foi registrada nesta
+                sessão.</p>
+            <div class="flow-grid">
+                <article><small>IDENTIFICADOS</small><b id="flowIdentificados">0</b></article>
+                <article><small>DUPLICATAS</small><b id="flowDuplicados">0</b></article>
+                <article><small>ÚNICOS</small><b id="flowUnicos">0</b></article>
+                <article><small>INCLUÍDOS</small><b id="flowIncluidos">0</b></article>
+                <article><small>EXCLUÍDOS</small><b id="flowExcluidos">0</b></article>
+                <article><small>EM DÚVIDA</small><b id="flowDuvida">0</b></article>
+            </div>
+            <p class="disclaimer">Os números importados e os números informados pela Scopus são campos diferentes. O
+                relatório deve ser conferido e reconciliado manualmente antes de ser usado como fluxograma formal da
+                revisão.</p>
         </section>
         <div class="two-col">
             <section class="panel">
@@ -269,7 +351,15 @@
                     <option value="excluded">Excluir</option>
                     <option value="maybe">Dúvida / consultar texto completo</option>
                 </select></label><label class="field">Justificativa / observação<textarea id="motivoRegistro" rows="3"
-                    placeholder="Registre o motivo da decisão, especialmente em caso de exclusão."></textarea></label>
+                    placeholder="Registre o motivo da decisão, especialmente em caso de exclusão."></textarea></label><label
+                class="field">Status do texto completo<select id="textoCompleto">
+                    <option value="not_checked">Não verificado</option>
+                    <option value="available">Disponível / consultado</option>
+                    <option value="unavailable">Não localizado</option>
+                    <option value="not_applicable">Não se aplica nesta etapa</option>
+                </select></label><label class="field">Limitações / agenda futura identificadas no estudo<textarea
+                    id="lacunasRegistro" rows="3"
+                    placeholder="Anote limitações ou sugestões futuras após leitura do resumo/texto completo."></textarea></label>
             <div class="modal-actions"><button class="outline-btn" id="cancelarTriagem">Cancelar</button><button
                     class="primary-btn" id="salvarTriagem">Salvar decisão</button></div>
         </div>
