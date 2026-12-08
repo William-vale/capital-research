@@ -1,4 +1,4 @@
-# Relatório de utilização — Capital Research
+# Plataforma web proposta, ainda em desenvolvimento, para apoio à Revisão Sistemática da Literatura (RSL) sobre mercado de capitais.
 
 ## 1. Apresentação
 O Capital Research é uma plataforma web para apoiar pesquisadores iniciantes no acesso ao estado da arte da literatura científica sobre o mercado de capitais. Organiza metadados bibliográficos, acompanha etapas de seleção da Revisão Sistemática da Literatura (RSL) e apresenta indicadores exploratórios. Foi construída em HTML, CSS e JavaScript. A coleta bibliográfica nesta versão ocorre pela exportação Scopus em CSV/BibTeX e importação no dashboard; não requer R.
@@ -97,3 +97,16 @@ Espera-se facilitar o acesso de pesquisadores iniciantes ao panorama da literatu
 - [ ] Exportar dados, decisões e backups.
 - [ ] Publicar dashboard e testar acesso público.
 - [ ] Atualizar relatório com números reais e limitações observadas.
+
+
+## Situação atual da proposta
+
+A presente proposta reflete o desenvolvimento de um potencial produto técnico, denominado Capital Research, concebido para apoiar pesquisadores iniciantes no acesso ao estado da arte da literatura científica sobre o mercado de capitais.
+
+É importante destacar que o produto ainda não se encontra concluído. A plataforma apresentada representa uma estrutura inicial em desenvolvimento, cujas funcionalidades, metodologia de Revisão Sistemática da Literatura (RSL) e recursos de análise bibliométrica ainda dependem de validação, aprimoramento e aplicação com dados científicos efetivamente coletados.
+
+Da mesma forma, a pesquisa bibliográfica ainda deverá ser executada conforme o protocolo RSL estabelecido, incluindo a realização das buscas na base Scopus, a seleção dos estudos, a análise dos resultados e a identificação fundamentada de possíveis oportunidades de pesquisa.
+
+Portanto, os indicadores, gráficos e análises disponibilizados pela plataforma possuem caráter demonstrativo enquanto não forem alimentados e validados com os dados reais da revisão.
+
+O resultado esperado é a construção de uma plataforma web de acesso público que reúna informações sobre a produção científica em mercado de capitais, facilitando a compreensão do estado da arte e auxiliando na identificação de possíveis caminhos para pesquisas futuras.
